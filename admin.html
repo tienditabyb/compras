@@ -275,11 +275,11 @@
                     <h2 style="margin-bottom:15px; font-weight:600;">📈 Estadísticas de Ventas</h2>
                     <div class="filters">
                         <div class="rango-rapido">
-                            <button onclick="aplicarRangoEst('hoy')">Hoy</button>
-                            <button onclick="aplicarRangoEst('7dias')">7 días</button>
-                            <button onclick="aplicarRangoEst('30dias')">30 días</button>
-                            <button onclick="aplicarRangoEst('mes')">Este mes</button>
-                            <button onclick="aplicarRangoEst('todo')">Todo</button>
+                            <button onclick="aplicarRangoEst('hoy', this)">Hoy</button>
+                            <button onclick="aplicarRangoEst('7dias', this)">7 días</button>
+                            <button onclick="aplicarRangoEst('30dias', this)">30 días</button>
+                            <button onclick="aplicarRangoEst('mes', this)">Este mes</button>
+                            <button onclick="aplicarRangoEst('todo', this)">Todo</button>
                         </div>
                         <div><label>Desde:</label> <input type="date" id="estFechaDesde" /></div>
                         <div><label>Hasta:</label> <input type="date" id="estFechaHasta" /></div>
@@ -431,11 +431,11 @@
                     <h2 style="margin-bottom:15px; font-weight:600;">📄 Reportes de Ventas</h2>
                     <div class="filters">
                         <div class="rango-rapido">
-                            <button onclick="aplicarRangoReporte('hoy')">Hoy</button>
-                            <button onclick="aplicarRangoReporte('7dias')">7 días</button>
-                            <button onclick="aplicarRangoReporte('30dias')">30 días</button>
-                            <button onclick="aplicarRangoReporte('mes')">Este mes</button>
-                            <button onclick="aplicarRangoReporte('mesAnterior')">Mes anterior</button>
+                            <button onclick="aplicarRangoReporte('hoy', this)">Hoy</button>
+                            <button onclick="aplicarRangoReporte('7dias', this)">7 días</button>
+                            <button onclick="aplicarRangoReporte('30dias', this)">30 días</button>
+                            <button onclick="aplicarRangoReporte('mes', this)">Este mes</button>
+                            <button onclick="aplicarRangoReporte('mesAnterior', this)">Mes anterior</button>
                         </div>
                         <div><label>Desde:</label> <input type="date" id="repFechaDesde" /></div>
                         <div><label>Hasta:</label> <input type="date" id="repFechaHasta" /></div>
@@ -628,7 +628,7 @@
         <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-        import { getFirestore, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, orderBy, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+        import { getFirestore, collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, query, where, orderBy, serverTimestamp, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyAs-6v3KND-ZMXOXv_5goBZ3NcvBEBN5Ak",
@@ -650,7 +650,7 @@
         window.firebaseFns = {
             signInWithEmailAndPassword, signOut, onAuthStateChanged,
             collection, doc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
-            query, where, orderBy, serverTimestamp, setDoc
+            query, where, orderBy, serverTimestamp, setDoc, runTransaction
         };
 
         window.CLOUDINARY_CLOUD_NAME = "natkrios";
@@ -743,7 +743,7 @@
                 if (n.tipo === 'tienda') { icon = '🏪'; tab = 'tienda'; }
                 if (n.tipo === 'encargo') { icon = '📋'; tab = 'encargos'; }
                 if (n.tipo === 'servicio') { icon = '🔧'; tab = 'servicios'; }
-                html += `<div class="notif-item" data-id="${n.id}" data-tab="${tab}"><span class="icon">${icon}</span><span class="text">${n.texto}</span></div>`;
+                html += `<div class="notif-item" data-id="${n.id}" data-tab="${tab}"><span class="icon">${icon}</span><span class="text">${esc(n.texto)}</span></div>`;
             }
             list.innerHTML = html;
             list.querySelectorAll('.notif-item').forEach(el => {
@@ -879,12 +879,47 @@
             } catch (e) { }
         }
 
+        function esc(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+        function escUrl(u) { u = String(u == null ? '' : u).trim(); if (!/^(https?:\/\/|data:image\/)/i.test(u)) return ''; return esc(u.replace(/'/g,'%27').replace(/"/g,'%22').replace(/</g,'%3C').replace(/>/g,'%3E')); }
+        function telWA(t) { let d = String(t == null ? '' : t).replace(/\D/g,''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 8 && d[0] === '5') d = '53' + d; else if (d.length === 10 && d.startsWith('0')) d = d.slice(1); return d; }
+        let _ocupado = false;
+        async function conBloqueo(fn) { if (_ocupado) return; _ocupado = true; try { return await fn(); } finally { _ocupado = false; } }
+        async function cerrarConStock(refPedido, campoEstado, estadosFinales, dataEstado, items, venta, estricto) {
+            const { runTransaction, doc, collection } = window.firebaseFns;
+            const db = window.firebaseDb;
+            const porId = {};
+            for (const x of items) { if (!x || !x.id) continue; porId[x.id] = (porId[x.id] || 0) + (parseInt(x.cantidad) || 1); }
+            const ids = Object.keys(porId);
+            await runTransaction(db, async (tx) => {
+                if (refPedido) {
+                    const ps = await tx.get(refPedido);
+                    if (!ps.exists()) throw new Error('El pedido ya no existe.');
+                    if (estadosFinales.includes(ps.data()[campoEstado])) throw new Error('Este pedido ya estaba finalizado.');
+                }
+                const snaps = [];
+                for (const id of ids) snaps.push(await tx.get(doc(db, 'productos', id)));
+                snaps.forEach((s, i) => {
+                    if (!s.exists()) { if (estricto) throw new Error('Un producto ya no existe.'); return; }
+                    const actual = parseInt(s.data().Stock) || 0;
+                    if (estricto && actual < porId[ids[i]]) throw new Error('Stock insuficiente de "' + (s.data().Nombre || ids[i]) + '" (quedan ' + actual + ').');
+                    tx.update(s.ref, { Stock: Math.max(0, actual - porId[ids[i]]) });
+                });
+                tx.set(doc(collection(db, 'Ventas')), venta);
+                if (refPedido) tx.update(refPedido, dataEstado);
+            });
+        }
         function normalizarNombre(n) { if (!n) return ""; return n.replace(/\s*x\s*\d+/g, '').replace(/\s*\d+\s*uds?/g, '').trim().toLowerCase().replace(/\s+/g, ' '); }
         function extraerNombresProductos(t) { return !t ? [] : t.split(',').map(p => p.trim()).filter(Boolean); }
         function calcularCostoVenta(v) {
             const n = extraerNombresProductos(v.productos_json || '');
             let s = 0;
-            for (let x of n) { const c = normalizarNombre(x); const p = productosCache.find(p => normalizarNombre(p.Nombre) === c); if (p) s += parseFloat(p.Precio_Costo || 0); }
+            for (let x of n) {
+                const m = x.match(/\s*x\s*(\d+)\s*$/i);
+                const cant = m ? (parseInt(m[1]) || 1) : 1;
+                const c = normalizarNombre(x);
+                const p = productosCache.find(p => normalizarNombre(p.Nombre) === c);
+                if (p) s += parseFloat(p.Precio_Costo || 0) * cant;
+            }
             return s;
         }
         function calcularGananciaVenta(v) { return parseFloat(v.total || 0) - calcularCostoVenta(v); }
@@ -913,7 +948,7 @@
             items.forEach(item => {
                 const l = `${TIENDA_URL}?id=${item.id}`;
                 const s = (parseFloat(item.precio || 0) * (item.cantidad || 1)).toFixed(2);
-                h += `<div class="sub" style="padding-left:12px;">• <a href="${l}" target="_blank" style="color:#2980b9; font-weight:600; text-decoration:underline;">${item.nombre || 'Producto'}</a> x${item.cantidad || 1} - $${s}</div>`;
+                h += `<div class="sub" style="padding-left:12px;">• <a href="${l}" target="_blank" style="color:#2980b9; font-weight:600; text-decoration:underline;">${esc(item.nombre || 'Producto')}</a> x${item.cantidad || 1} - $${s}</div>`;
             });
             return h;
         }
@@ -939,11 +974,11 @@
             const c = document.getElementById('ultimasVentas');
             if (u.length === 0) { c.innerHTML = '<div class="empty">No hay ventas recientes.</div>'; return; }
             let h = '';
-            for (const v of u) h += `<div class="list-item" onclick="verDetalleVenta('${v.id}')" style="cursor:pointer;"><div class="left"><div class="title">${v.productos_json || 'Sin productos'}</div><div class="sub">${fechaToStr(v.fecha)} • ${v.Tipo || 'Local'}</div></div><div class="right">$${parseFloat(v.total || 0).toFixed(2)}</div></div>`;
+            for (const v of u) h += `<div class="list-item" onclick="verDetalleVenta('${v.id}')" style="cursor:pointer;"><div class="left"><div class="title">${esc(v.productos_json || 'Sin productos')}</div><div class="sub">${fechaToStr(v.fecha)} • ${esc(v.Tipo || 'Local')}</div></div><div class="right">$${parseFloat(v.total || 0).toFixed(2)}</div></div>`;
             c.innerHTML = h;
         }
 
-        function aplicarRangoEst(r) {
+        function aplicarRangoEst(r, btn) {
             const hoy = new Date();
             let d = new Date(); const h = new Date();
             switch (r) {
@@ -956,7 +991,7 @@
             document.getElementById('estFechaDesde').value = d.toISOString().slice(0,10);
             document.getElementById('estFechaHasta').value = h.toISOString().slice(0,10);
             document.querySelectorAll('#tab-estadisticas .rango-rapido button').forEach(b => b.classList.remove('active'));
-            event.target.classList.add('active');
+            if (btn) btn.classList.add('active');
             renderizarEstadisticas();
         }
 
@@ -1001,12 +1036,12 @@
             if (tp.length === 0) html += `<div class="empty">Sin datos.</div>`;
             else tp.forEach(([n, x], i) => {
                 const rc = i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : '';
-                html += `<div class="ranking-item"><div class="rank-num ${rc}">${i+1}</div><div class="rank-info"><div class="rank-name">${n}</div><div class="rank-sub">${x.cantidad} unidades</div></div><div class="rank-value">$${x.ingresos.toFixed(2)}</div></div>`;
+                html += `<div class="ranking-item"><div class="rank-num ${rc}">${i+1}</div><div class="rank-info"><div class="rank-name">${esc(n)}</div><div class="rank-sub">${x.cantidad} unidades</div></div><div class="rank-value">$${x.ingresos.toFixed(2)}</div></div>`;
             });
             html += `</div><div class="ranking-list"><h3>📂 Top categorías</h3>`;
             if (tca.length === 0) html += `<div class="empty">Sin datos.</div>`;
             else tca.forEach(([n, x], i) => {
-                html += `<div class="ranking-item"><div class="rank-num">${i+1}</div><div class="rank-info"><div class="rank-name">${n}</div><div class="rank-sub">${x.cantidad} unidades</div></div><div class="rank-value">$${x.ingresos.toFixed(2)}</div></div>`;
+                html += `<div class="ranking-item"><div class="rank-num">${i+1}</div><div class="rank-info"><div class="rank-name">${esc(n)}</div><div class="rank-sub">${x.cantidad} unidades</div></div><div class="rank-value">$${x.ingresos.toFixed(2)}</div></div>`;
             });
             html += `</div>`;
             c.innerHTML = html;
@@ -1033,12 +1068,12 @@
                 const ini = (u.nombre || u.name || '?').charAt(0).toUpperCase();
                 html += `
                     <div class="user-item">
-                        <div class="user-avatar">${ini}</div>
+                        <div class="user-avatar">${esc(ini)}</div>
                         <div class="user-info">
-                            <div class="user-name">${nc}</div>
-                            <div class="user-sub">📧 ${u.email || 'Sin email'}</div>
-                            <div class="user-sub">📞 ${u.telefono || 'Sin teléfono'}</div>
-                            <div class="user-sub">📍 ${u.direccion || 'Sin dirección'}</div>
+                            <div class="user-name">${esc(nc)}</div>
+                            <div class="user-sub">📧 ${esc(u.email || 'Sin email')}</div>
+                            <div class="user-sub">📞 ${esc(u.telefono || 'Sin teléfono')}</div>
+                            <div class="user-sub">📍 ${esc(u.direccion || 'Sin dirección')}</div>
                         </div>
                         <div class="user-actions">
                             <button class="btn-edit" onclick="abrirModalUsuario('${u.id}')">✏️ Editar</button>
@@ -1144,24 +1179,24 @@
                 let ex = '';
                 if (fo.length > 1) {
                     ex = '<div class="fotos-extra">';
-                    fo.slice(1).forEach(x => { ex += `<img src="${x}" onclick="event.stopPropagation(); window.open('${x}','_blank')" />`; });
+                    fo.slice(1).forEach(x => { ex += `<img src="${escUrl(x)}" onclick="event.stopPropagation(); window.open('${escUrl(x)}','_blank')" />`; });
                     ex += '</div>';
                 }
-                const ub = (ee && ue) ? `<a href="${ue}" target="_blank" class="btn-url-encargo" onclick="event.stopPropagation()">🔗 Ver</a>` : '';
+                const ub = (ee && ue) ? `<a href="${escUrl(ue)}" target="_blank" class="btn-url-encargo" onclick="event.stopPropagation()">🔗 Ver</a>` : '';
                 const pl = ep ? '<div class="proveedor-label">🏭 Proveedor</div>' : '';
                 const sl = es ? '<div class="servicio-label">🔧 Servicio</div>' : '';
-                const pn = (ep && prov) ? `<div class="proveedor">${prov}</div>` : '';
+                const pn = (ep && prov) ? `<div class="proveedor">${esc(prov)}</div>` : '';
                 const precioMostrar = (es && pf === 0) ? 'Consultar' : `$${pf.toFixed(2)}`;
                 h += `
                     <div class="product-card">
-                        <img class="foto-principal" src="${fu || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22 viewBox=%220 0 100 100%22%3E%3Crect fill=%22%23f1f5f9%22 width=%22100%22 height=%22100%22/%3E%3Ctext x=%2250%22 y=%2250%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%2394a3b8%22 font-family=%22sans-serif%22 font-size=%2212%22%3ESin foto%3C/text%3E%3C/svg%3E'}" alt="${p.Nombre}" onclick="event.stopPropagation(); window.open('${fu}','_blank')" />
+                        <img class="foto-principal" src="${escUrl(fu) || 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22100%22 height=%22100%22 viewBox=%220 0 100 100%22%3E%3Crect fill=%22%23f1f5f9%22 width=%22100%22 height=%22100%22/%3E%3Ctext x=%2250%22 y=%2250%22 text-anchor=%22middle%22 dy=%22.3em%22 fill=%22%2394a3b8%22 font-family=%22sans-serif%22 font-size=%2212%22%3ESin foto%3C/text%3E%3C/svg%3E'}" alt="${esc(p.Nombre)}" onclick="event.stopPropagation(); window.open('${fu}','_blank')" />
                         ${ex}
-                        <h4>${p.Nombre || 'Sin nombre'}</h4>
+                        <h4>${esc(p.Nombre || 'Sin nombre')}</h4>
                         ${ee ? '<div class="encargo-label">📦 Encargo</div>' : ''}
                         ${sl}${pl}${ub}
                         <div class="price">${precioMostrar}</div>
                         ${es ? '' : `<div class="stock">📦 ${st} uds</div>`}
-                        ${es ? '' : `<div class="category">${p.Categoria || 'General'}</div>`}
+                        ${es ? '' : `<div class="category">${esc(p.Categoria || 'General')}</div>`}
                         ${pn}
                         <div class="actions">
                             <button class="btn-edit" onclick="editarProducto('${p.id}')">✏️</button>
@@ -1181,7 +1216,7 @@
             for (const v of ventas) {
                 const ico = (v.Tipo || 'Local') === 'Domicilio' ? '🛵' : '🏪';
                 const g = calcularGananciaVenta(v);
-                h += `<div class="list-item" onclick="verDetalleVenta('${v.id}')" style="cursor:pointer;"><div class="left"><div class="title">${v.productos_json || 'Sin productos'}</div><div class="sub">${fechaToStr(v.fecha)} • ${ico} ${v.Tipo || 'Local'}</div></div><div class="right">$${parseFloat(v.total || 0).toFixed(2)}<div class="sub" style="font-size:0.8rem;">Ganancia: $${g.toFixed(2)}</div></div></div>`;
+                h += `<div class="list-item" onclick="verDetalleVenta('${v.id}')" style="cursor:pointer;"><div class="left"><div class="title">${esc(v.productos_json || 'Sin productos')}</div><div class="sub">${fechaToStr(v.fecha)} • ${ico} ${esc(v.Tipo || 'Local')}</div></div><div class="right">$${parseFloat(v.total || 0).toFixed(2)}<div class="sub" style="font-size:0.8rem;">Ganancia: $${g.toFixed(2)}</div></div></div>`;
             }
             c.innerHTML = h;
         }
@@ -1207,7 +1242,7 @@
                     <option value="Entregado" ${em === 'Entregado' ? 'selected' : ''}>Entregado</option>
                     <option value="Cancelado" ${em === 'Cancelado' ? 'selected' : ''}>Cancelado</option>
                 `;
-                h += `<div class="list-item"><div class="left"><div class="title">👤 ${d.Cliente_Nombre || 'Sin nombre'}</div><div class="sub">📍 ${d.Direccion_Entrega || 'Sin dirección'} • ${fechaToStr(d.fecha)}</div><div class="sub">📞 ${tel || 'Sin teléfono'}</div>${renderProductosPedidoConLinks(d.productos_pedido)}<div class="sub" style="margin-top:8px; padding:6px 10px; background:#f8fafc; border-radius:6px; display:inline-block;">💰 Sub: $${parseFloat(d.subtotal || 0).toFixed(2)}${(parseFloat(d.envio) || 0) > 0 ? ` • 🚚 $${parseFloat(d.envio).toFixed(2)}` : ''} • 💵 $${parseFloat(d.total || 0).toFixed(2)}</div></div><div class="center"><span class="estado-badge ${bc}">${em}</span><select class="estado-select" onchange="cambiarEstadoDomicilio('${d.id}', this.value)" ${isE ? 'disabled' : ''}>${ops}</select><button class="btn-whatsapp" onclick="enviarWhatsAppDom('${d.id}')">💬</button></div><div class="right" onclick="verDetalleDomicilio('${d.id}')" style="cursor:pointer;"><span style="font-size:0.8rem; color:#64748b;">Ver →</span></div></div>`;
+                h += `<div class="list-item"><div class="left"><div class="title">👤 ${esc(d.Cliente_Nombre || 'Sin nombre')}</div><div class="sub">📍 ${esc(d.Direccion_Entrega || 'Sin dirección')} • ${fechaToStr(d.fecha)}</div><div class="sub">📞 ${esc(tel || 'Sin teléfono')}</div>${renderProductosPedidoConLinks(d.productos_pedido)}<div class="sub" style="margin-top:8px; padding:6px 10px; background:#f8fafc; border-radius:6px; display:inline-block;">💰 Sub: $${parseFloat(d.subtotal || 0).toFixed(2)}${(parseFloat(d.envio) || 0) > 0 ? ` • 🚚 $${parseFloat(d.envio).toFixed(2)}` : ''} • 💵 $${parseFloat(d.total || 0).toFixed(2)}</div></div><div class="center"><span class="estado-badge ${bc}">${em}</span><select class="estado-select" onchange="cambiarEstadoDomicilio('${d.id}', this.value)" ${isE ? 'disabled' : ''}>${ops}</select><button class="btn-whatsapp" onclick="enviarWhatsAppDom('${d.id}')">💬</button></div><div class="right" onclick="verDetalleDomicilio('${d.id}')" style="cursor:pointer;"><span style="font-size:0.8rem; color:#64748b;">Ver →</span></div></div>`;
             }
             c.innerHTML = h;
             actualizarNotificaciones();
@@ -1240,7 +1275,7 @@
                 }
 
                 const ops = `<option value="Nuevo Pedido" ${em === 'Nuevo Pedido' ? 'selected' : ''}>Nuevo</option><option value="Pendiente" ${em === 'Pendiente' ? 'selected' : ''}>Pendiente</option><option value="Vendido" ${em === 'Vendido' ? 'selected' : ''}>Vendido</option><option value="Cancelado" ${em === 'Cancelado' ? 'selected' : ''}>Cancelado</option>`;
-                h += `<div class="list-item"><div class="left"><div class="title">👤 ${p.Cliente_Nombre || 'Sin nombre'}</div><div class="sub">📞 ${p.Telefono || 'Sin teléfono'} • ${fechaToStr(p.fecha)}</div>${tH}${renderProductosPedidoConLinks(p.productos_pedido)}</div><div class="center"><span class="estado-badge ${bc}">${em}</span><select class="estado-select" onchange="cambiarEstadoTienda('${p.id}', this.value)" ${isV ? 'disabled' : ''}>${ops}</select><button class="btn-whatsapp" onclick="enviarWhatsAppTienda('${p.id}')">💬</button></div><div class="right" onclick="verDetalleTienda('${p.id}')" style="cursor:pointer;"><span style="font-size:0.8rem; color:#64748b;">Ver →</span></div></div>`;
+                h += `<div class="list-item"><div class="left"><div class="title">👤 ${esc(p.Cliente_Nombre || 'Sin nombre')}</div><div class="sub">📞 ${esc(p.Telefono || 'Sin teléfono')} • ${fechaToStr(p.fecha)}</div>${tH}${renderProductosPedidoConLinks(p.productos_pedido)}</div><div class="center"><span class="estado-badge ${bc}">${em}</span><select class="estado-select" onchange="cambiarEstadoTienda('${p.id}', this.value)" ${isV ? 'disabled' : ''}>${ops}</select><button class="btn-whatsapp" onclick="enviarWhatsAppTienda('${p.id}')">💬</button></div><div class="right" onclick="verDetalleTienda('${p.id}')" style="cursor:pointer;"><span style="font-size:0.8rem; color:#64748b;">Ver →</span></div></div>`;
             }
             c.innerHTML = h;
             actualizarNotificaciones();
@@ -1275,7 +1310,7 @@
                     }
                 }
                 const ops = `<option value="Nuevo Encargo" ${em === 'Nuevo Encargo' ? 'selected' : ''}>Nuevo</option><option value="Pendiente" ${em === 'Pendiente' ? 'selected' : ''}>Pendiente</option><option value="En proceso" ${em === 'En proceso' ? 'selected' : ''}>En proceso</option><option value="En camino" ${em === 'En camino' ? 'selected' : ''}>En camino</option><option value="Procesando en aduana de Cuba" ${em === 'Procesando en aduana de Cuba' ? 'selected' : ''}>Aduana Cuba</option><option value="En el local TienditaB&B lista para la entrega" ${em === 'En el local TienditaB&B lista para la entrega' ? 'selected' : ''}>Listo p/entrega</option><option value="Entregado" ${em === 'Entregado' ? 'selected' : ''}>Entregado</option><option value="Cancelado" ${em === 'Cancelado' ? 'selected' : ''}>Cancelado</option>`;
-                h += `<div class="list-item"><div class="left"><div class="title">📦 ${e.producto_nombre || 'Producto'} (x${e.cantidad || 1})</div><div class="sub">👤 ${e.usuario_nombre || 'Cliente'} • 📞 ${e.usuario_telefono || 'Sin teléfono'}</div><div class="sub">📅 ${fechaToStr(e.fecha_solicitud)}</div>${fL}${e.comentario ? `<div class="sub">💬 ${e.comentario}</div>` : ''}${tH}</div><div class="center"><span class="estado-badge ${bc}">${em}</span><select class="estado-select" onchange="cambiarEstadoEncargo('${e.id}', this.value)" ${st === 'Entregado' || st === 'Cancelado' ? 'disabled' : ''}>${ops}</select><button class="btn-whatsapp" onclick="notificarEncargo('${e.id}')">💬</button></div><div class="right" onclick="verDetalleEncargo('${e.id}')" style="cursor:pointer;"><span style="font-size:0.8rem; color:#64748b;">Ver →</span></div></div>`;
+                h += `<div class="list-item"><div class="left"><div class="title">📦 ${esc(e.producto_nombre || 'Producto')} (x${e.cantidad || 1})</div><div class="sub">👤 ${esc(e.usuario_nombre || 'Cliente')} • 📞 ${esc(e.usuario_telefono || 'Sin teléfono')}</div><div class="sub">📅 ${fechaToStr(e.fecha_solicitud)}</div>${fL}${e.comentario ? `<div class="sub">💬 ${esc(e.comentario)}</div>` : ''}${tH}</div><div class="center"><span class="estado-badge ${bc}">${em}</span><select class="estado-select" onchange="cambiarEstadoEncargo('${e.id}', this.value)" ${st === 'Entregado' || st === 'Cancelado' ? 'disabled' : ''}>${ops}</select><button class="btn-whatsapp" onclick="notificarEncargo('${e.id}')">💬</button></div><div class="right" onclick="verDetalleEncargo('${e.id}')" style="cursor:pointer;"><span style="font-size:0.8rem; color:#64748b;">Ver →</span></div></div>`;
             }
             c.innerHTML = h;
             actualizarNotificaciones();
@@ -1299,7 +1334,7 @@
                     const fp = fechaToDate(s.fecha_preferida);
                     if (fp) fechaPref = `<div class="sub">📅 Prefiere: ${fp.toLocaleDateString('es-ES')}</div>`;
                 }
-                h += `<div class="list-item"><div class="left"><div class="title">🔧 ${s.servicio_nombre || 'Servicio'}</div><div class="sub">👤 ${s.usuario_nombre || 'Cliente'} • 📞 ${tel || 'Sin teléfono'}</div><div class="sub">📧 ${s.usuario_email || 'Sin email'}</div><div class="sub">📍 ${s.direccion || 'Sin dirección'}</div>${fechaPref}<div class="sub">💬 ${s.descripcion || 'Sin descripción'}</div><div class="sub" style="font-size:0.75rem; color:#94a3b8; margin-top:4px;">Solicitado: ${fechaToStr(s.fecha_solicitud)}</div></div><div class="center"><span class="estado-badge ${bc}">${st}</span><select class="estado-select" onchange="cambiarEstadoServicio('${s.id}', this.value)" ${isDone ? 'disabled' : ''}>${ops}</select><button class="btn-whatsapp" onclick="notificarServicio('${s.id}')">💬</button></div></div>`;
+                h += `<div class="list-item"><div class="left"><div class="title">🔧 ${esc(s.servicio_nombre || 'Servicio')}</div><div class="sub">👤 ${esc(s.usuario_nombre || 'Cliente')} • 📞 ${esc(tel || 'Sin teléfono')}</div><div class="sub">📧 ${esc(s.usuario_email || 'Sin email')}</div><div class="sub">📍 ${esc(s.direccion || 'Sin dirección')}</div>${fechaPref}<div class="sub">💬 ${esc(s.descripcion || 'Sin descripción')}</div><div class="sub" style="font-size:0.75rem; color:#94a3b8; margin-top:4px;">Solicitado: ${fechaToStr(s.fecha_solicitud)}</div></div><div class="center"><span class="estado-badge ${bc}">${st}</span><select class="estado-select" onchange="cambiarEstadoServicio('${s.id}', this.value)" ${isDone ? 'disabled' : ''}>${ops}</select><button class="btn-whatsapp" onclick="notificarServicio('${s.id}')">💬</button></div></div>`;
             }
             c.innerHTML = h;
             actualizarNotificaciones();
@@ -1335,7 +1370,7 @@
                 case 'Cancelado': m = `Hola ${s.usuario_nombre || 'Cliente'},\nTu solicitud de *${serv}* ha sido *CANCELADA*. Si aún te interesa, vuelve a solicitarlo.`; break;
                 default: m = `Hola ${s.usuario_nombre || 'Cliente'},\nTu solicitud de *${serv}* cambió a: *${st}*.`;
             }
-            window.open(`https://wa.me/${tel}?text=${encodeURIComponent(m)}`, '_blank');
+            window.open(`https://wa.me/${telWA(tel)}?text=${encodeURIComponent(m)}`, '_blank');
         }
 
         function aplicarFiltrosServicios() {
@@ -1394,19 +1429,19 @@
                     default: m = `Hola ${e.usuario_nombre || 'Cliente'},\nTu encargo cambió a: *${st}*.`;
                 }
             }
-            window.open(`https://wa.me/${tel}?text=${encodeURIComponent(m)}`, '_blank');
+            window.open(`https://wa.me/${telWA(tel)}?text=${encodeURIComponent(m)}`, '_blank');
         }
         async function verDetalleEncargo(id) {
             const snap = await window.firebaseFns.getDoc(window.firebaseFns.doc(window.firebaseDb, 'Encargos', id));
             if (!snap.exists()) { alert('No encontrado.'); return; }
             const d = snap.data();
             document.getElementById('detailBody').innerHTML = `
-                <div class="detail-row"><span class="label">Producto</span><span class="value">${d.producto_nombre || 'Sin nombre'}</span></div>
+                <div class="detail-row"><span class="label">Producto</span><span class="value">${esc(d.producto_nombre || 'Sin nombre')}</span></div>
                 <div class="detail-row"><span class="label">Cantidad</span><span class="value">${d.cantidad || 1}</span></div>
-                <div class="detail-row"><span class="label">Cliente</span><span class="value">${d.usuario_nombre || 'Cliente'}</span></div>
-                <div class="detail-row"><span class="label">Teléfono</span><span class="value">${d.usuario_telefono || 'Sin teléfono'}</span></div>
-                <div class="detail-row"><span class="label">Estado</span><span class="value">${d.estado || 'Pendiente'}</span></div>
-                <div class="detail-row"><span class="label">Comentario</span><span class="value">${d.comentario || 'Ninguno'}</span></div>
+                <div class="detail-row"><span class="label">Cliente</span><span class="value">${esc(d.usuario_nombre || 'Cliente')}</span></div>
+                <div class="detail-row"><span class="label">Teléfono</span><span class="value">${esc(d.usuario_telefono || 'Sin teléfono')}</span></div>
+                <div class="detail-row"><span class="label">Estado</span><span class="value">${esc(d.estado || 'Pendiente')}</span></div>
+                <div class="detail-row"><span class="label">Comentario</span><span class="value">${esc(d.comentario || 'Ninguno')}</span></div>
                 <div class="detail-row"><span class="label">Fecha</span><span class="value">${fechaToStr(d.fecha_solicitud)}</span></div>
             `;
             document.getElementById('detailModal').classList.add('active');
@@ -1421,7 +1456,8 @@
             renderEncargos(f);
         }
 
-        async function cambiarEstadoDomicilio(id, nuevo) {
+        async function cambiarEstadoDomicilio(id, nuevo) { return conBloqueo(() => _cambiarEstadoDomicilio(id, nuevo)); }
+        async function _cambiarEstadoDomicilio(id, nuevo) {
             try {
                 const d = domiciliosCache.find(x => x.id === id);
                 if (!d) return;
@@ -1442,15 +1478,10 @@
                         await updateDoc(doc(window.firebaseDb, 'Domicilios', id), data);
                         alert('✅ Entregado.'); await cargarDomicilios(); renderDomicilios(domiciliosCache); renderDashboard(ventasCache, domiciliosCache); enviarWhatsAppDom(id); return;
                     }
-                    for (const x of pp) {
-                        const ps = await getDoc(doc(window.firebaseDb, 'productos', x.id));
-                        if (ps.exists()) await updateDoc(doc(window.firebaseDb, 'productos', x.id), { Stock: Math.max(0, (parseInt(ps.data().Stock) || 0) - (x.cantidad || 1)) });
-                    }
                     const t = parseFloat(d.total) || pp.reduce((s, p) => s + (p.precio * p.cantidad), 0);
                     const pS = pp.map(p => `${p.nombre} x${p.cantidad}`).join(', ');
                     const pI = pp.map(p => p.id).join(',');
-                    await addDoc(collection(window.firebaseDb, 'Ventas'), { productos_json: pS, productos_ids: pI, total: t, fecha: serverTimestamp(), Tipo: 'Domicilio', usuario_id: d.usuario_id || null });
-                    await updateDoc(doc(window.firebaseDb, 'Domicilios', id), data);
+                    await cerrarConStock(doc(window.firebaseDb, 'Domicilios', id), 'Estado', ['Entregado','Cancelado'], data, pp, { productos_json: pS, productos_ids: pI, total: t, fecha: serverTimestamp(), Tipo: 'Domicilio', usuario_id: d.usuario_id || null }), false);
                     alert('✅ Entregado + Stock + Venta.');
                     await cargarDomicilios(); await cargarProductos(); await cargarVentas();
                     renderDomicilios(domiciliosCache); renderDashboard(ventasCache, domiciliosCache); enviarWhatsAppDom(id); return;
@@ -1474,9 +1505,10 @@
             else if (es === 'Entregado') m += '¡Entregado!';
             else if (es === 'Cancelado') m += 'Tu pedido ha sido cancelado.';
             m += '\n\nGracias por comprar en B&B.';
-            window.open(`https://wa.me/${tel}?text=${encodeURIComponent(m)}`, '_blank');
+            window.open(`https://wa.me/${telWA(tel)}?text=${encodeURIComponent(m)}`, '_blank');
         }
-        async function cambiarEstadoTienda(id, nuevo) {
+        async function cambiarEstadoTienda(id, nuevo) { return conBloqueo(() => _cambiarEstadoTienda(id, nuevo)); }
+        async function _cambiarEstadoTienda(id, nuevo) {
             try {
                 const p = tiendaCache.find(x => x.id === id);
                 if (!p) return;
@@ -1486,15 +1518,10 @@
                 const data = { Estado: nuevo, fecha_gestion: serverTimestamp() };
                 if (nuevo === 'Vendido') {
                     const pp = parsearProductosPedido(p.productos_pedido);
-                    for (const x of pp) {
-                        const ps = await getDoc(doc(window.firebaseDb, 'productos', x.id));
-                        if (ps.exists()) await updateDoc(doc(window.firebaseDb, 'productos', x.id), { Stock: Math.max(0, (parseInt(ps.data().Stock) || 0) - (x.cantidad || 1)) });
-                    }
                     const t = pp.reduce((s, x) => s + (x.precio * x.cantidad), 0);
                     const pS = pp.map(x => `${x.nombre} x${x.cantidad}`).join(', ');
                     const pI = pp.map(x => x.id).join(',');
-                    await addDoc(collection(window.firebaseDb, 'Ventas'), { productos_json: pS, productos_ids: pI, total: t, fecha: serverTimestamp(), Tipo: 'Tienda', usuario_id: p.usuario_id || null });
-                    await updateDoc(doc(window.firebaseDb, 'PedidosTienda', id), data);
+                    await cerrarConStock(doc(window.firebaseDb, 'PedidosTienda', id), 'Estado', ['Vendido','Cancelado'], data, pp, { productos_json: pS, productos_ids: pI, total: t, fecha: serverTimestamp(), Tipo: 'Tienda', usuario_id: p.usuario_id || null }), false);
                     alert('✅ Vendido + Stock + Venta.');
                     await cargarTienda(); await cargarProductos(); await cargarVentas();
                     renderTienda(tiendaCache); renderDashboard(ventasCache, domiciliosCache); enviarWhatsAppTienda(id); return;
@@ -1539,7 +1566,7 @@
             }
             
             m += '\nGracias.';
-            window.open(`https://wa.me/${tel}?text=${encodeURIComponent(m)}`, '_blank');
+            window.open(`https://wa.me/${telWA(tel)}?text=${encodeURIComponent(m)}`, '_blank');
         }
         function enviarWhatsAppTiendaCancelado(id) {
             const p = tiendaCache.find(x => x.id === id);
@@ -1548,7 +1575,7 @@
             if (tel == null) return;
             tel = String(tel).trim();
             const pid = p.id.slice(-6);
-            window.open(`https://wa.me/${tel}?text=${encodeURIComponent(`Hola ${p.Cliente_Nombre || 'Cliente'},\nTu pedido #${pid} ha sido *CANCELADO*.\n\nGracias.`)}`, '_blank');
+            window.open(`https://wa.me/${telWA(tel)}?text=${encodeURIComponent(`Hola ${p.Cliente_Nombre || 'Cliente'},\nTu pedido #${pid} ha sido *CANCELADO*.\n\nGracias.`)}`, '_blank');
         }
         async function verDetalleVenta(id) {
             const snap = await window.firebaseFns.getDoc(window.firebaseFns.doc(window.firebaseDb, 'Ventas', id));
@@ -1557,8 +1584,8 @@
             const g = calcularGananciaVenta(d);
             document.getElementById('detailBody').innerHTML = `
                 <div class="detail-row"><span class="label">Fecha</span><span class="value">${fechaToStr(d.fecha)}</span></div>
-                <div class="detail-row"><span class="label">Tipo</span><span class="value">${d.Tipo || 'Local'}</span></div>
-                <div class="detail-row"><span class="label">Productos</span><span class="value">${d.productos_json || 'Sin productos'}</span></div>
+                <div class="detail-row"><span class="label">Tipo</span><span class="value">${esc(d.Tipo || 'Local')}</span></div>
+                <div class="detail-row"><span class="label">Productos</span><span class="value">${esc(d.productos_json || 'Sin productos')}</span></div>
                 <div class="detail-row"><span class="label">Total</span><span class="value">$${parseFloat(d.total || 0).toFixed(2)}</span></div>
                 <div class="detail-row"><span class="label">Ganancia</span><span class="value">$${g.toFixed(2)}</span></div>
             `;
@@ -1572,15 +1599,15 @@
             let ph = 'Sin productos';
             if (pp.length > 0) {
                 ph = '<ul style="padding-left:18px;">';
-                pp.forEach(p => { ph += `<li>${p.nombre} x${p.cantidad} - $${(p.precio * p.cantidad).toFixed(2)}</li>`; });
+                pp.forEach(p => { ph += `<li>${esc(p.nombre)} x${p.cantidad} - $${(p.precio * p.cantidad).toFixed(2)}</li>`; });
                 ph += '</ul>';
             }
             document.getElementById('detailBody').innerHTML = `
                 <div class="detail-row"><span class="label">Fecha</span><span class="value">${fechaToStr(d.fecha)}</span></div>
-                <div class="detail-row"><span class="label">Cliente</span><span class="value">${d.Cliente_Nombre || 'Sin nombre'}</span></div>
-                <div class="detail-row"><span class="label">Dirección</span><span class="value">${d.Direccion_Entrega || 'Sin dirección'}</span></div>
-                <div class="detail-row"><span class="label">Teléfono</span><span class="value">${d.Telefono || 'Sin teléfono'}</span></div>
-                <div class="detail-row"><span class="label">Estado</span><span class="value">${d.Estado || 'Pendiente'}</span></div>
+                <div class="detail-row"><span class="label">Cliente</span><span class="value">${esc(d.Cliente_Nombre || 'Sin nombre')}</span></div>
+                <div class="detail-row"><span class="label">Dirección</span><span class="value">${esc(d.Direccion_Entrega || 'Sin dirección')}</span></div>
+                <div class="detail-row"><span class="label">Teléfono</span><span class="value">${esc(d.Telefono || 'Sin teléfono')}</span></div>
+                <div class="detail-row"><span class="label">Estado</span><span class="value">${esc(d.Estado || 'Pendiente')}</span></div>
                 <div class="detail-row" style="flex-direction:column; align-items:flex-start;"><span class="label">🛍️ Productos</span><span class="value" style="text-align:left;">${ph}</span></div>
                 <div class="detail-row"><span class="label">💰 Subtotal</span><span class="value">$${parseFloat(d.subtotal || 0).toFixed(2)}</span></div>
                 <div class="detail-row"><span class="label">🚚 Envío</span><span class="value">$${parseFloat(d.envio || 0).toFixed(2)}</span></div>
@@ -1596,14 +1623,14 @@
             let ph = 'Sin productos';
             if (pp.length > 0) {
                 ph = '<ul style="padding-left:18px;">';
-                pp.forEach(p => { ph += `<li>${p.nombre} x${p.cantidad} - $${(p.precio * p.cantidad).toFixed(2)}</li>`; });
+                pp.forEach(p => { ph += `<li>${esc(p.nombre)} x${p.cantidad} - $${(p.precio * p.cantidad).toFixed(2)}</li>`; });
                 ph += '</ul>';
             }
             document.getElementById('detailBody').innerHTML = `
                 <div class="detail-row"><span class="label">Fecha</span><span class="value">${fechaToStr(d.fecha)}</span></div>
-                <div class="detail-row"><span class="label">Cliente</span><span class="value">${d.Cliente_Nombre || 'Sin nombre'}</span></div>
-                <div class="detail-row"><span class="label">Teléfono</span><span class="value">${d.Telefono || 'Sin teléfono'}</span></div>
-                <div class="detail-row"><span class="label">Estado</span><span class="value">${d.Estado || 'Pendiente'}</span></div>
+                <div class="detail-row"><span class="label">Cliente</span><span class="value">${esc(d.Cliente_Nombre || 'Sin nombre')}</span></div>
+                <div class="detail-row"><span class="label">Teléfono</span><span class="value">${esc(d.Telefono || 'Sin teléfono')}</span></div>
+                <div class="detail-row"><span class="label">Estado</span><span class="value">${esc(d.Estado || 'Pendiente')}</span></div>
                 <div class="detail-row" style="flex-direction:column; align-items:flex-start;"><span class="label">🛍️ Productos</span><span class="value" style="text-align:left;">${ph}</span></div>
                 <div class="detail-row"><span class="label">Total</span><span class="value">$${parseFloat(d.total || 0).toFixed(2)}</span></div>
             `;
@@ -1621,14 +1648,14 @@
             fotosExistentes.forEach((f, i) => {
                 const d = document.createElement('div');
                 d.className = 'foto-item';
-                d.innerHTML = `<img src="${f}" /><button type="button" class="btn-remove" data-index="${i}">✕</button>`;
+                d.innerHTML = `<img src="${escUrl(f)}" /><button type="button" class="btn-remove" data-index="${i}">✕</button>`;
                 c.appendChild(d);
             });
             fotosNuevas.forEach((file, i) => {
                 const url = URL.createObjectURL(file);
                 const d = document.createElement('div');
                 d.className = 'foto-item';
-                d.innerHTML = `<img src="${url}" /><button type="button" class="btn-remove" data-nuevo="${i}">✕</button>`;
+                d.innerHTML = `<img src="${escUrl(url)}" /><button type="button" class="btn-remove" data-nuevo="${i}">✕</button>`;
                 c.appendChild(d);
             });
             c.querySelectorAll('.btn-remove[data-index]').forEach(b => b.addEventListener('click', function(e) { e.stopPropagation(); fotosExistentes.splice(parseInt(this.dataset.index), 1); renderFotosFormulario(); }));
@@ -1694,7 +1721,7 @@
                 cs.value = nt;
                 const ic = document.getElementById('invCategory');
                 ic.innerHTML = '<option value="Todas">Todas</option><option value="Encargos">📦 Encargos</option><option value="Servicios">🔧 Servicios</option>';
-                for (const c of categoriasCache) ic.innerHTML += `<option value="${c}">${c}</option>`;
+                for (const c of categoriasCache) ic.innerHTML += `<option value="${esc(c)}">${esc(c)}</option>`;
                 document.getElementById('nuevaCategoriaInput').value = '';
                 alert(`✅ Categoría "${nt}" agregada.`);
             } catch (e) { alert('Error: ' + e.message); }
@@ -1718,7 +1745,7 @@
                 for (const c of categoriasCache) { const o = document.createElement('option'); o.value = c; o.textContent = c; cs.appendChild(o); }
                 const ic = document.getElementById('invCategory');
                 ic.innerHTML = '<option value="Todas">Todas</option><option value="Encargos">📦 Encargos</option><option value="Servicios">🔧 Servicios</option>';
-                for (const c of categoriasCache) ic.innerHTML += `<option value="${c}">${c}</option>`;
+                for (const c of categoriasCache) ic.innerHTML += `<option value="${esc(c)}">${esc(c)}</option>`;
                 alert(`✅ Categoría "${nt}" eliminada.`);
             } catch (e) { alert('Error: ' + e.message); }
         }
@@ -1886,7 +1913,7 @@
                 const pr = parseFloat(p.Precio_Venta || 0);
                 const of = parseFloat(p.Precio_Oferta || 0);
                 const pf = (of > 0 && of < pr) ? of : pr;
-                h += `<div class="sugerencia-item" data-id="${p.id}" data-nombre="${p.Nombre}" data-precio="${pf}" data-stock="${p.Stock}"><div class="nombre">${p.Nombre}</div><div class="detalle">$${pf.toFixed(2)} - Stock: ${p.Stock}</div></div>`;
+                h += `<div class="sugerencia-item" data-id="${p.id}" data-nombre="${esc(p.Nombre)}" data-precio="${pf}" data-stock="${esc(p.Stock)}"><div class="nombre">${esc(p.Nombre)}</div><div class="detalle">$${pf.toFixed(2)} - Stock: ${esc(p.Stock)}</div></div>`;
             });
             s.innerHTML = h;
             s.style.display = 'block';
@@ -1925,12 +1952,13 @@
             let h = '', t = 0;
             carrito.forEach((item, i) => {
                 const st = item.precio * item.cantidad; t += st;
-                h += `<div class="carrito-item"><span class="info">${item.nombre} x${item.cantidad}</span><span class="precio">$${st.toFixed(2)}</span><button class="btn-eliminar" onclick="eliminarItemCarrito(${i})">✕</button></div>`;
+                h += `<div class="carrito-item"><span class="info">${esc(item.nombre)} x${item.cantidad}</span><span class="precio">$${st.toFixed(2)}</span><button class="btn-eliminar" onclick="eliminarItemCarrito(${i})">✕</button></div>`;
             });
             c.innerHTML = h;
             document.getElementById('cajaTotal').textContent = `Total: $${t.toFixed(2)}`;
         }
-        async function registrarVentaManual() {
+        async function registrarVentaManual() { return conBloqueo(() => _registrarVentaManual()); }
+        async function _registrarVentaManual() {
             if (carrito.length === 0) { alert('Agrega un producto.'); return; }
             for (const i of carrito) {
                 const p = productosCache.find(x => x.id === i.id);
@@ -1947,14 +1975,10 @@
             if (!cs) cs = 'Cliente sin datos';
             try {
                 const { doc, updateDoc, addDoc, collection, serverTimestamp, getDoc } = window.firebaseFns;
-                for (const item of carrito) {
-                    const ps = await getDoc(doc(window.firebaseDb, 'productos', item.id));
-                    if (ps.exists()) await updateDoc(doc(window.firebaseDb, 'productos', item.id), { Stock: parseInt(ps.data().Stock || 0) - item.cantidad });
-                }
                 const pS = carrito.map(i => `${i.nombre} x${i.cantidad}`).join(', ');
                 const pI = carrito.map(i => i.id).join(',');
                 const tot = carrito.reduce((s, i) => s + (i.precio * i.cantidad), 0);
-                await addDoc(collection(window.firebaseDb, 'Ventas'), { productos_json: pS, productos_ids: pI, total: tot, fecha: serverTimestamp(), Tipo: 'Local', usuario_id: userData ? userData.id : null, cliente: cs });
+                await cerrarConStock(null, null, [], null, carrito, { productos_json: pS, productos_ids: pI, total: tot, fecha: serverTimestamp(), Tipo: 'Local', usuario_id: userData ? userData.id : null, cliente: cs }), true);
                 alert('✅ Venta registrada.');
                 carrito = [];
                 renderizarCarrito();
@@ -2043,12 +2067,12 @@
             for (const x of ventas) {
                 const ico = (x.Tipo || 'Local') === 'Domicilio' ? '🛵' : '🏪';
                 const g = calcularGananciaVenta(x);
-                h += `<div class="list-item" onclick="verDetalleVenta('${x.id}')" style="cursor:pointer;"><div class="left"><div class="title">${x.productos_json || 'Sin productos'}</div><div class="sub">${fechaToStr(x.fecha)} • ${ico} ${x.Tipo || 'Local'}</div></div><div class="right">$${parseFloat(x.total || 0).toFixed(2)}<div class="sub" style="font-size:0.8rem;">Ganancia: $${g.toFixed(2)}</div></div></div>`;
+                h += `<div class="list-item" onclick="verDetalleVenta('${x.id}')" style="cursor:pointer;"><div class="left"><div class="title">${esc(x.productos_json || 'Sin productos')}</div><div class="sub">${fechaToStr(x.fecha)} • ${ico} ${esc(x.Tipo || 'Local')}</div></div><div class="right">$${parseFloat(x.total || 0).toFixed(2)}<div class="sub" style="font-size:0.8rem;">Ganancia: $${g.toFixed(2)}</div></div></div>`;
             }
             c.innerHTML = h;
         }
 
-        function aplicarRangoReporte(r) {
+        function aplicarRangoReporte(r, btn) {
             const hoy = new Date();
             let d = new Date(), h = new Date();
             switch (r) {
@@ -2061,7 +2085,7 @@
             document.getElementById('repFechaDesde').value = d.toISOString().slice(0,10);
             document.getElementById('repFechaHasta').value = h.toISOString().slice(0,10);
             document.querySelectorAll('#tab-reportes .rango-rapido button').forEach(b => b.classList.remove('active'));
-            event.target.classList.add('active');
+            if (btn) btn.classList.add('active');
             aplicarFiltrosReportes();
         }
 
@@ -2119,7 +2143,7 @@
 
                 const ci = document.getElementById('invCategory');
                 ci.innerHTML = '<option value="Todas">Todas</option><option value="Encargos">📦 Encargos</option><option value="Servicios">🔧 Servicios</option>';
-                for (const c of categoriasCache) ci.innerHTML += `<option value="${c}">${c}</option>`;
+                for (const c of categoriasCache) ci.innerHTML += `<option value="${esc(c)}">${esc(c)}</option>`;
 
                 renderVentas(ventasCache);
                 renderDomicilios(domiciliosCache);
