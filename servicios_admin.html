@@ -40,6 +40,7 @@
         .sidebar { width: 340px; background: white; border-right: 1px solid #e2e8f0; display: flex; flex-direction: column; }
 
         .sidebar-top { padding: 15px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+        .sidebar-top { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .btn-add-manual { width: 100%; padding: 10px; background: #1a252f; color: white; border: none; border-radius: 8px; font-weight: 600; display: flex; justify-content: center; align-items: center; gap: 8px; transition: 0.2s; margin-bottom: 10px; }
         .btn-add-manual:hover { background: #2c3e50; transform: translateY(-2px); }
         .btn-reportes { width: 100%; padding: 10px; background: #2980b9; color: white; border: none; border-radius: 8px; font-weight: 600; display: flex; justify-content: center; align-items: center; gap: 8px; transition: 0.2s; }
@@ -84,19 +85,25 @@
         .tab-btn { flex: 1; padding: 10px 2px; border: none; background: none; font-size: 0.75rem; font-weight: 600; color: #64748b; transition: 0.2s; border-bottom: 3px solid transparent; }
         .tab-btn:hover { background: #f1f5f9; color: #1e272e; }
         .tab-btn.active { color: #2980b9; border-bottom-color: #2980b9; background: white; }
+        .tab-btn .cnt { display: inline-block; min-width: 18px; padding: 1px 5px; margin-left: 3px; border-radius: 10px; background: #e2e8f0; color: #475569; font-size: 0.68rem; }
+        .tab-btn.active .cnt { background: #2980b9; color: white; }
 
         .sidebar-list { flex: 1; overflow-y: auto; padding: 10px; }
         .solicitud-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 10px; cursor: pointer; transition: 0.2s; }
         .solicitud-card:hover { border-color: #2980b9; background: #e6f0fa; }
         .solicitud-card.active { border-color: #2980b9; background: #e6f0fa; box-shadow: 0 0 0 2px rgba(41,128,185,0.2); }
-        .solicitud-card .title { font-weight: 600; font-size: 0.95rem; color: #1e272e; margin-bottom: 4px; }
+        .solicitud-card .title { font-weight: 600; font-size: 0.95rem; color: #1e272e; margin-bottom: 2px; }
         .solicitud-card .sub { font-size: 0.8rem; color: #64748b; }
+        .solicitud-card .fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+        .solicitud-card .fila .badge { margin-top: 0; }
+        .solicitud-card .fecha { font-size: 0.75rem; color: #94a3b8; }
         .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; margin-top: 6px; }
         .badge-pendiente { background: #fef3c7; color: #d97706; }
         .badge-proceso { background: #dbeafe; color: #2563eb; }
         .badge-completado { background: #d1fae5; color: #059669; }
         .badge-cancelado { background: #fee2e2; color: #dc2626; }
         .badge-total { background: #f1f5f9; color: #1e272e; margin-left: 6px; }
+        .solicitud-card .fila .badge-total { margin-left: 0; }
 
         /* PANEL DE TRABAJO (DERECHA) */
         .workspace { flex: 1; overflow-y: auto; padding: 20px; background: #f5f6fa; position: relative; }
@@ -106,6 +113,11 @@
         .card { background: white; border-radius: 12px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px; }
         .card h3 { font-size: 1.1rem; font-weight: 600; color: #1e272e; margin-bottom: 15px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; }
 
+        .btn-volver { display: none; background: none; border: none; color: #2980b9; font-weight: 600; font-size: 0.85rem; padding: 4px 0 10px; }
+        .cliente-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+        .cliente-head .nombre { font-size: 1.15rem; font-weight: 700; color: #1e272e; }
+        .cliente-head .badge { margin-top: 0; }
+        .cliente-info a { color: #2980b9; font-weight: 500; }
         .cliente-info { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; font-size: 0.9rem; margin-bottom: 10px; }
         .cliente-info p { margin: 0; }
         .cliente-info strong { color: #1e272e; }
@@ -113,8 +125,11 @@
         .problema-box { background: #f8fafc; border-left: 4px solid #2980b9; padding: 10px; font-size: 0.9rem; border-radius: 4px; margin-top: 10px; }
 
         /* TABLA DE COMPONENTES */
-        .componentes-header { display: grid; grid-template-columns: 2fr 80px 70px 100px 40px; gap: 10px; font-weight: 600; font-size: 0.85rem; color: #64748b; margin-bottom: 8px; padding: 0 5px; }
-        .componente-row { display: grid; grid-template-columns: 2fr 80px 70px 100px 40px; gap: 10px; margin-bottom: 10px; align-items: center; }
+        .componentes-header { display: grid; grid-template-columns: 2fr 80px 70px 100px 90px 40px; gap: 10px; font-weight: 600; font-size: 0.85rem; color: #64748b; margin-bottom: 8px; padding: 0 5px; }
+        .cmp-f { min-width: 0; }
+        .cmp-lbl { display: none; font-size: 0.7rem; font-weight: 600; color: #64748b; margin-bottom: 2px; }
+        .cmp-sub { font-size: 0.9rem; font-weight: 600; color: #1e272e; text-align: right; padding-right: 4px; }
+        .componente-row { display: grid; grid-template-columns: 2fr 80px 70px 100px 90px 40px; gap: 10px; margin-bottom: 10px; align-items: center; }
         .componente-row input { width: 100%; padding: 8px; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 0.9rem; font-family: inherit; outline: none; }
         .componente-row input:focus { border-color: #2980b9; }
         .btn-remove { background: #fee2e2; color: #dc2626; border: none; border-radius: 6px; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-weight: bold; cursor: pointer; transition: 0.2s; }
@@ -124,10 +139,15 @@
 
         /* TOTALES Y ACCIONES */
         .totales-box { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; margin-top: 15px; border-top: 1px solid #e2e8f0; padding-top: 15px; }
-        .total-row { display: flex; justify-content: space-between; width: 250px; font-size: 0.95rem; }
-        .total-row.gran-total { font-size: 1.3rem; font-weight: 700; color: #1e272e; margin-top: 5px; border-top: 2px solid #e2e8f0; padding-top: 10px; }
+        .total-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 320px; max-width: 100%; font-size: 0.95rem; white-space: nowrap; }
+        .total-row.gran-total { font-size: 1.15rem; font-weight: 700; color: #1e272e; margin-top: 5px; border-top: 2px solid #e2e8f0; padding-top: 10px; }
 
-        .acciones { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; flex-wrap: wrap; }
+        .acciones { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; border-top: 1px solid #e2e8f0; padding-top: 16px; }
+        .acciones-fila { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .acciones-fila.principal > button { flex: 1 1 180px; justify-content: center; }
+        .acciones-fila.estado { justify-content: space-between; }
+        .acciones-fila.estado .btn-eliminar { margin-right: 0; padding: 8px 14px; font-size: 0.85rem; }
+        .acciones-fila.estado .grupo { display: flex; gap: 10px; flex-wrap: wrap; }
         .btn-success { background: #10b981; color: white; border: none; padding: 10px 20px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
         .btn-success:hover { background: #059669; }
         .btn-whatsapp { background: #25D366; color: white; border: none; padding: 10px 20px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
@@ -139,7 +159,7 @@
         .btn-completar:hover { background: #a7f3d0; }
         .btn-cancelar { background: #fef3c7; color: #d97706; border: 1px solid #fcd34d; }
         .btn-cancelar:hover { background: #fde68a; }
-        .btn-eliminar { background: #fee2e2; color: #dc2626; border: 1px solid #f87171; padding: 10px 20px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-right: auto; }
+        .btn-eliminar { background: #fee2e2; color: #dc2626; border: 1px solid #f87171; padding: 10px 20px; border-radius: 8px; font-weight: 600; display: flex; align-items: center; gap: 8px; margin-right: auto; padding: 8px 14px; font-size: 0.85rem; }
         .btn-eliminar:hover { background: #fca5a5; }
 
         /* MODALES */
@@ -182,14 +202,24 @@
 
         @media (max-width: 900px) {
             .main-content { flex-direction: column; height: auto; overflow: visible; }
-            .sidebar { width: 100%; height: 350px; border-right: none; border-bottom: 1px solid #e2e8f0; }
+            .sidebar { width: 100%; height: auto; max-height: 55vh; border-right: none; border-bottom: 1px solid #e2e8f0; }
+            .sidebar-list { max-height: 30vh; min-height: 90px; }
+            .btn-volver { display: block; }
             .workspace { padding: 10px; }
             .cliente-info { grid-template-columns: 1fr; }
             .componentes-header { display: none; }
-            .componente-row { grid-template-columns: 1fr; gap: 5px; background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0; position: relative; }
+            .componente-row { grid-template-columns: 1fr 1fr 1fr; gap: 8px; background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0; position: relative; }
+            .componente-row .cmp-nombre { grid-column: 1 / -1; }
+            .cmp-lbl { display: block; }
+            .componente-row .cmp-sub { grid-column: 1 / 3; text-align: left; align-self: center; }
+            .componente-row .cmp-sub::before { content: 'Subtotal: '; font-weight: 400; color: #64748b; }
+            .componente-row .btn-remove { grid-column: 3; justify-self: end; }
+            .acciones-fila.estado { flex-direction: column; align-items: stretch; }
+            .acciones-fila.estado .grupo { display: grid; grid-template-columns: 1fr 1fr; }
+            .acciones-fila.estado .grupo button, .btn-eliminar { justify-content: center; width: 100%; margin-right: 0; }
             .componente-row input { background: white; }
-            .btn-remove { position: absolute; top: -10px; right: -10px; border-radius: 50%; }
             .total-row { width: 100%; }
+            .totales-box { align-items: stretch; }
         }
     </style>
 </head>
@@ -221,7 +251,7 @@
                 <!-- BOTONES DE ACCIÓN -->
                 <div class="sidebar-top">
                     <button class="btn-add-manual" onclick="abrirModalNuevoServicio()">➕ Añadir Servicio</button>
-                    <button class="btn-reportes" onclick="abrirModalReportes()">📊 Generar Reporte</button>
+                    <button class="btn-reportes" onclick="abrirModalReportes()">📊 Reporte</button>
                 </div>
 
                 <!-- BUSCADOR CON SUGERENCIAS -->
@@ -504,6 +534,22 @@
             document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
         }
 
+        // Cantidad de solicitudes por pestaña (se muestra junto al nombre de la pestaña)
+        function actualizarContadores() {
+            const cuenta = [0, 0, 0, 0];
+            solicitudesCache.forEach(sol => {
+                const est = sol.estado || 'Pendiente';
+                if (est === 'Pendiente') cuenta[0]++;
+                else if (est === 'En proceso') cuenta[1]++;
+                else if (est === 'Completado') cuenta[2]++;
+                else if (est === 'Cancelado') cuenta[3]++;
+            });
+            const nombres = ['Nuevos', 'Proceso', 'Complet.', 'Cancel.'];
+            document.querySelectorAll('.tab-btn').forEach((b, i) => {
+                b.innerHTML = `${nombres[i]} <span class="cnt">${cuenta[i]}</span>`;
+            });
+        }
+
         function cambiarPestana(tab) {
             activarPestana(tab);
             renderizarListaSolicitudes();
@@ -512,6 +558,7 @@
         function renderizarListaSolicitudes() {
             const lista = document.getElementById('listaSolicitudes');
             const busqueda = document.getElementById('searchInput').value.toLowerCase().trim();
+            actualizarContadores();
             
             // 1. Filtrar por pestaña
             let filtradas = solicitudesCache.filter(sol => {
@@ -551,10 +598,12 @@
 
                 html += `
                     <div class="solicitud-card ${isActive}" id="card-${esc(sol.id)}" data-id="${esc(sol.id)}">
-                        <div class="title">🔧 ${esc(sol.servicio_nombre || 'Servicio')}</div>
-                        <div class="sub">👤 ${esc(sol.usuario_nombre || 'Cliente')}</div>
-                        <div class="sub">📅 ${esc(fechaCorta(sol.fecha_solicitud))}</div>
-                        <span class="badge ${badgeClass}">${esc(sol.estado || 'Pendiente')}</span>${totalBadge}
+                        <div class="title">👤 ${esc(sol.usuario_nombre || 'Cliente')}</div>
+                        <div class="sub">🔧 ${esc(sol.servicio_nombre || 'Servicio')}</div>
+                        <div class="fila">
+                            <span><span class="badge ${badgeClass}">${esc(sol.estado || 'Pendiente')}</span> <span class="fecha">📅 ${esc(fechaCorta(sol.fecha_solicitud))}</span></span>
+                            ${totalBadge}
+                        </div>
                     </div>
                 `;
             });
@@ -579,6 +628,12 @@
             let manoObraInicial = solicitudActual.mano_obra || 0;
 
             renderizarWorkspace(manoObraInicial);
+            if (window.innerWidth <= 900) document.getElementById('workspace').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function volverALista() {
+            const l = document.querySelector('.sidebar');
+            if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
         // --- RENDERIZAR EL PANEL DE TRABAJO ---
@@ -589,13 +644,20 @@
             const isReadOnly = (est === 'Completado' || est === 'Cancelado') ? 'disabled' : '';
             const styleReadOnly = (est === 'Completado' || est === 'Cancelado') ? 'background:#f1f5f9; color:#94a3b8;' : '';
             const descripcionHtml = esc(solicitudActual.descripcion || 'Sin descripción').replace(/\n/g, '<br>');
+            const telRaw = String(solicitudActual.usuario_telefono || '');
+            const telLimpio = telRaw.replace(/[^\d+]/g, '');
+            const telHtml = telLimpio ? `<a href="tel:${esc(telLimpio)}">${esc(telRaw)}</a>` : '<span>Sin teléfono</span>';
 
             let html = `
+                <button class="btn-volver" onclick="volverALista()">⬆ Volver a la lista</button>
                 <div class="card">
                     <h3>👤 Datos del Cliente</h3>
+                    <div class="cliente-head">
+                        <span class="nombre">${esc(solicitudActual.usuario_nombre || 'Cliente')}</span>
+                        <span class="badge ${est === 'En proceso' ? 'badge-proceso' : est === 'Completado' ? 'badge-completado' : est === 'Cancelado' ? 'badge-cancelado' : 'badge-pendiente'}">${esc(est)}</span>
+                    </div>
                     <div class="cliente-info">
-                        <p><strong>Nombre:</strong> <span>${esc(solicitudActual.usuario_nombre || 'Cliente')}</span></p>
-                        <p><strong>Teléfono:</strong> <span>${esc(solicitudActual.usuario_telefono || 'Sin teléfono')}</span></p>
+                        <p><strong>Teléfono:</strong> ${telHtml}</p>
                         <p><strong>Dirección:</strong> <span>${esc(solicitudActual.direccion || 'Sin dirección')}</span></p>
                         <p><strong>Servicio:</strong> <span>${esc(solicitudActual.servicio_nombre || 'Servicio')}</span></p>
                     </div>
@@ -613,6 +675,7 @@
                         <div>Cantidad</div>
                         <div>Unidad</div>
                         <div>Precio Unit.</div>
+                        <div style="text-align:right;">Subtotal</div>
                         <div></div>
                     </div>
                     
@@ -637,18 +700,19 @@
                         </div>
                     </div>
 
-                    <div class="acciones" style="justify-content: space-between;">
-                        <div>
-                            <button class="btn-eliminar" onclick="eliminarSolicitud()" title="Eliminar registro permanentemente">🗑️ Eliminar</button>
+                    <div class="acciones">
+                        <div class="acciones-fila principal">
+                            <button class="btn-success" onclick="guardarPresupuesto()" ${isReadOnly} style="${styleReadOnly}">💾 Guardar Presupuesto</button>
+                            <button class="btn-whatsapp" onclick="compartirWhatsApp()">💬 Compartir WhatsApp</button>
                         </div>
-                        <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+                        <div class="acciones-fila estado">
+                            <div class="grupo">
                             ${est === 'Pendiente' || est === 'En proceso' ? `
                                 <button class="btn-status btn-completar" onclick="cambiarEstadoSolicitud('Completado')">✅ Marcar Completado</button>
                                 <button class="btn-status btn-cancelar" onclick="cambiarEstadoSolicitud('Cancelado')">❌ Cancelar</button>
                             ` : ''}
-                            
-                            <button class="btn-success" onclick="guardarPresupuesto()" ${isReadOnly} style="${styleReadOnly}">💾 Guardar Presupuesto</button>
-                            <button class="btn-whatsapp" onclick="compartirWhatsApp()">💬 Compartir WhatsApp</button>
+                            </div>
+                            <button class="btn-eliminar" onclick="eliminarSolicitud()" title="Eliminar registro permanentemente">🗑️ Eliminar</button>
                         </div>
                     </div>
                 </div>
@@ -701,7 +765,21 @@
             btn.addEventListener('click', () => eliminarComponente(index));
             if (ro) { btn.disabled = true; btn.style.display = 'none'; }
 
-            [iNombre, iCant, iUni, iPrecio, btn].forEach(el => row.appendChild(el));
+            const campo = (lbl, inp, extraClase) => {
+                const w = document.createElement('div');
+                w.className = 'cmp-f' + (extraClase ? ' ' + extraClase : '');
+                const l = document.createElement('span'); l.className = 'cmp-lbl'; l.textContent = lbl;
+                w.appendChild(l); w.appendChild(inp); row.appendChild(w);
+            };
+            campo('Componente / Descripción', iNombre, 'cmp-nombre');
+            campo('Cantidad', iCant);
+            campo('Unidad', iUni);
+            campo('Precio unit.', iPrecio);
+            const sub = document.createElement('div');
+            sub.className = 'cmp-sub';
+            sub.textContent = dinero((parseFloat(comp.cantidad) || 0) * (parseFloat(comp.precio) || 0));
+            row.appendChild(sub);
+            row.appendChild(btn);
             contenedor.appendChild(row);
         }
 
@@ -724,6 +802,9 @@
             } else {
                 componentesTemporales[index][campo] = valor;
             }
+            const fila = document.getElementById(`fila-comp-${index}`);
+            const sub = fila && fila.querySelector('.cmp-sub');
+            if (sub) sub.textContent = dinero((parseFloat(componentesTemporales[index].cantidad) || 0) * (parseFloat(componentesTemporales[index].precio) || 0));
             calcularTotales();
         }
 
