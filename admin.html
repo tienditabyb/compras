@@ -1481,7 +1481,7 @@
                     const t = parseFloat(d.total) || pp.reduce((s, p) => s + (p.precio * p.cantidad), 0);
                     const pS = pp.map(p => `${p.nombre} x${p.cantidad}`).join(', ');
                     const pI = pp.map(p => p.id).join(',');
-                    await cerrarConStock(doc(window.firebaseDb, 'Domicilios', id), 'Estado', ['Entregado','Cancelado'], data, pp, { productos_json: pS, productos_ids: pI, total: t, fecha: serverTimestamp(), Tipo: 'Domicilio', usuario_id: d.usuario_id || null }), false);
+                    await cerrarConStock(doc(window.firebaseDb, 'Domicilios', id), 'Estado', ['Entregado','Cancelado'], data, pp, { productos_json: pS, productos_ids: pI, total: t, fecha: serverTimestamp(), Tipo: 'Domicilio', usuario_id: d.usuario_id || null }, false);
                     alert('✅ Entregado + Stock + Venta.');
                     await cargarDomicilios(); await cargarProductos(); await cargarVentas();
                     renderDomicilios(domiciliosCache); renderDashboard(ventasCache, domiciliosCache); enviarWhatsAppDom(id); return;
@@ -1521,7 +1521,7 @@
                     const t = pp.reduce((s, x) => s + (x.precio * x.cantidad), 0);
                     const pS = pp.map(x => `${x.nombre} x${x.cantidad}`).join(', ');
                     const pI = pp.map(x => x.id).join(',');
-                    await cerrarConStock(doc(window.firebaseDb, 'PedidosTienda', id), 'Estado', ['Vendido','Cancelado'], data, pp, { productos_json: pS, productos_ids: pI, total: t, fecha: serverTimestamp(), Tipo: 'Tienda', usuario_id: p.usuario_id || null }), false);
+                    await cerrarConStock(doc(window.firebaseDb, 'PedidosTienda', id), 'Estado', ['Vendido','Cancelado'], data, pp, { productos_json: pS, productos_ids: pI, total: t, fecha: serverTimestamp(), Tipo: 'Tienda', usuario_id: p.usuario_id || null }, false);
                     alert('✅ Vendido + Stock + Venta.');
                     await cargarTienda(); await cargarProductos(); await cargarVentas();
                     renderTienda(tiendaCache); renderDashboard(ventasCache, domiciliosCache); enviarWhatsAppTienda(id); return;
@@ -1978,7 +1978,7 @@
                 const pS = carrito.map(i => `${i.nombre} x${i.cantidad}`).join(', ');
                 const pI = carrito.map(i => i.id).join(',');
                 const tot = carrito.reduce((s, i) => s + (i.precio * i.cantidad), 0);
-                await cerrarConStock(null, null, [], null, carrito, { productos_json: pS, productos_ids: pI, total: tot, fecha: serverTimestamp(), Tipo: 'Local', usuario_id: userData ? userData.id : null, cliente: cs }), true);
+                await cerrarConStock(null, null, [], null, carrito, { productos_json: pS, productos_ids: pI, total: tot, fecha: serverTimestamp(), Tipo: 'Local', usuario_id: userData ? userData.id : null, cliente: cs }, true);
                 alert('✅ Venta registrada.');
                 carrito = [];
                 renderizarCarrito();
